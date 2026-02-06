@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Tetris JS</title>
+<style>
+/* --- CSS STYLING --- */
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+
+:root {
+--bg-color: #0d0d12;
+--panel-bg: #161620;
+--text-color: #e0e0e0;
+--neon-blue: #00f3ff;
+--neon-pink: #ff00ff;
+--neon-green: #00ff41;
+--grid-line: #222;
+}
+
+body {
+margin: 0;
+padding: 0;
+background-color: var(--bg-color);
+color: var(--text-color);
+font-family: 'Orbitron', sans-serif;
+display: flex;
+justify-content: center;
+align-items: center;
+min-height: 100vh;
+overflow: hidden;
+}
+
+.game-container {
+display: flex;
+gap: 20px;
+padding: 20px;
+background: var(--panel-bg);
+border-radius: 15px;
+box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+border: 1px solid #333;
+position: relative;
+}
+
+/* Area Canvas Utama */
+canvas {
+background-color: #000;
+border: 2px solid #333;
+border-radius: 4px;
+box-shadow: 0 0 15px rgba(0, 243, 255, 0.1);
+display: block;
+}
+
+/* Panel Informasi (Skor, Level) */
+.info-panel {
+display: flex;
+flex-direction: column;
+justify-content: space-between;
+width: 160px;
+}
+
+.stat-box {
+background: rgba(0, 0, 0, 0.3);
+padding: 15px;
+border-radius: 8px;
+border-left: 4px solid var(--neon-blue);
+margin-bottom: 20px;
+}
+
+.stat-label {
+font-size: 0.8rem;
+color: #888;
+margin-bottom: 5px;
+text-transform: uppercase;
+letter-spacing: 1px;
+}
+
+.stat-value {
+font-size: 1.5rem;
+font-weight: bold;
+color: #fff;
+text-shadow: 0 0 5px var(--neon-blue);
+}
+
+/* Tombol & Kontrol */
+.controls-info {
+font-size: 0.7rem;
+color: #666;
+margin-top: auto;
+line-height: 1.6;
+}
+
+button {
+background: transparent;
+color: var(--neon-green);
+border: 2px solid var(--neon-green);
+padding: 12px 20px;
+font-family: 'Orbitron', sans-serif;
+font-size: 1rem;
+cursor: pointer;
+border-radius: 5px;
+transition: all 0.3s ease;
+width: 100%;
+text-transform: uppercase;
+box-shadow: 0 0 10px rgba(0, 255, 65, 0.2);
+}
+
+button:hover {
+background: var(--neon-green);
+color: #000;
+box-shadow: 0 0 20px rgba(0, 255, 65, 0.6);
+}
+
+/* Overlay Game Over / Start */
+#overlay {
+position: absolute;
+top: 0;
+left: 0;
+width: 100%;
+height: 100%;
+background: rgba(0, 0, 0, 0.85);
+display: flex;
+flex-direction: column;
+justify-content: center;
+align-items: center;
+z-index: 10;
+border-radius: 15px;
+backdrop-filter: blur(5px);
+}
+
+.hidden {
+display: none !important;
+}
+
+h1 {
+font-size: 2.5rem;
+margin-bottom: 10px;
+background: linear-gradient(90deg, var(--neon-blue), var(--neon-pink));
+-webkit-background-clip: text;
+-webkit-text-fill-color: transparent;
+text-shadow: 0 0 20px rgba(0, 243, 255, 0.3);
+}
+
+p.subtitle {
+margin-bottom: 30px;
+color: #ccc;
+}
+
+/* Responsiveness untuk Mobile */
+@media (max-width: 600px) {
+.game-container {
+flex-direction: column;
+transform: scale(0.85);
+}
+.info-panel {
+width: 100%;
+flex-direction: row;
+gap: 10px;
+}
+.stat-box {
+margin-bottom: 0;
+flex: 1;
+}
+.controls-info {
+display: none;
+}
+}
+</style>
+</head>
+<body>
+
+<div class="game-container">
+<!-- Area Kanvas Game -->
+<canvas id="tetris" width="300" height="600"></canvas>
+
+<!-- Panel Kanan -->
+<div class="info-panel">
+<div>
+<div class="stat-box" style="border-color: var(--neon-pink);">
+<div class="stat-label">Skor</div>
+<div class="stat-value" id="score">0</div>
+</div>
+<div class="stat-box" style="border-color: var(--neon-blue);">
+<div class="stat-label">Level</div>
+<div class="stat-value" id="level">1</div>
+</div>
+<div class="stat-box" style="border-color: var(--neon-green);">
+<div class="stat-label">Baris</div>
+<div class="stat-value" id="lines">0</div>
+</div>
+</div>
+
+<div class="controls-info">
+<strong>Kontrol:</strong><br>
+← / → : Gerak<br>
+↑ : Putar<br>
+↓ : Jatuh Cepat
+</div>
+
+<button id="btn-reset" onclick="resetGame()" style="display:none;">Reset</button>
+</div>
+
+<!-- Overlay Menu -->
+<div id="overlay">
+<h1>NEON TETRIS</h1>
+<p class="subtitle">Tekan tombol untuk mulai</p>
+<button onclick="startGame()">Mulai Game</button>
+</div>
+</div>
+
+<script>
+/* --- JAVASCRIPT LOGIC --- */
+
+const canvas = document.getElementById('tetris');
+const ctx = canvas.getContext('2d');
+const scoreElement = document.getElementById('score');
+const levelElement = document.getElementById('level');
+const linesElement = document.getElementById('lines');
+const overlay = document.getElementById('overlay');
+const btnReset = document.getElementById('btn-reset');
+
+// Konstanta Game
+const ROW = 20;
+const COL = 10;
+const SQ = 30; // Ukuran kotak (square) dalam pixel
+const VACANT = "#000000"; // Warna kotak kosong
+
+// Definisi Bentuk Tetromino (Shapes)
+// I, J, L, O, S, T, Z
+const PIECES = [
+[Z, "red"],
+[S, "green"],
+[T, "purple"],
+[O, "yellow"],
+[L, "orange"],
+[I, "cyan"],
+[J, "blue"]
+];
+
+// Bentuk dalam array 0/1 untuk setiap rotasi
+const I_Tetro = [
+[[1, 1, 1, 1]],
+[[1],[1],[1],[1]],
+[[1, 1, 1, 1]],
+[[1],[1],[1],[1]]
+];
+
+const J_Tetro = [
+[[1, 0, 0], [1, 1, 1]],
+[[1, 1], [1, 0], [1, 0]],
+[[1, 1, 1], [0, 0, 1]],
+[[0, 1], [0, 1], [1, 1]]
+];
+
+const L_Tetro = [
+[[0, 0, 1], [1, 1, 1]],
+[[1, 0], [1, 0], [1, 1]],
+[[1, 1, 1], [1, 0, 0]],
+[[1, 1], [0, 1], [0, 1]]
+];
+
+const O_Tetro = [
+[[1, 1], [1, 1]],
+[[1, 1], [1, 1]],
+[[1, 1], [1, 1]],
+[[1, 1], [1, 1]]
+];
+
+const S_Tetro = [
+[[0, 1, 1], [1, 1, 0]],
+[[1, 0], [1, 1], [0, 1]],
+[[0, 1, 1], [1, 1, 0]],
+[[1, 0], [1, 1], [0, 1]]
+];
+
+const T_Tetro = [
+[[0, 1, 0], [1, 1, 1]],
+[[1, 0], [1, 1], [1, 0]],
+[[1, 1, 1], [0, 1, 0]],
+[[0, 1], [1, 1], [0, 1]]
+];
+
+const Z_Tetro = [
+[[1, 1, 0], [0, 1, 1]],
+[[0, 1], [1, 1], [1, 0]],
+[[1, 1, 0], [0, 1, 1]],
+[[0, 1], [1, 1], [1, 0]]
+];
+
+// Variabel Game
+let board = [];
+let score = 0;
+let level = 1;
+let lines = 0;
+let gameOver = false;
+let dropStart = Date.now();
+let dropInterval = 1000; // Kecepatan awal (ms)
+let animationId;
+let p; // Potongan (piece) saat ini
+
+// Inisialisasi Papan
+function createBoard() {
+for (let r = 0; r < ROW; r++) {
+board[r] = [];
+for (let c = 0; c < COL; c++) {
+board[r][c] = VACANT;
+}
+}
+}
+
+// Menggambar Kotak Tunggal
+function drawSquare(x, y, color) {
+if (color === VACANT) {
+ctx.fillStyle = color;
+ctx.shadowBlur = 0;
+ctx.fillRect(x * SQ, y * SQ, SQ, SQ);
+ctx.strokeStyle = "#1a1a1a"; // Garis grid samar
+ctx.strokeRect(x * SQ, y * SQ, SQ, SQ);
+} else {
+// Efek Neon
+ctx.fillStyle = color;
+ctx.shadowColor = color;
+ctx.shadowBlur = 15; // Efek glow
+ctx.fillRect(x * SQ, y * SQ, SQ, SQ);
+
+// Border dalam untuk efek 3D sederhana
+ctx.strokeStyle = "rgba(255,255,255,0.5)";
+ctx.shadowBlur = 0; // Hapus glow untuk border
+ctx.strokeRect(x * SQ, y * SQ, SQ, SQ);
+
+// Kembalikan konteks
+ctx.shadowBlur = 0;
+}
+}
+
+// Menggambar Papan
+function drawBoard() {
+for (let r = 0; r < ROW; r++) {
+for (let c = 0; c < COL; c++) {
+drawSquare(c, r, board[r][c]);
+}
+}
+}
+
+// Objek Tetromino
+class Piece {
+constructor(tetromino, color) {
+this.tetromino = tetromino;
+this.color = color;
+this.tetrominoN = 0; // Rotasi awal
+this.activeTetromino = this.tetromino[this.tetrominoN];
+
+// Posisi awal di tengah atas
+this.x = 3;
+this.y = -2; 
+}
+
+// Mengisi (draw) atau Menghapus (undraw) piece di board
+fill(color) {
+for (let r = 0; r < this.activeTetromino.length; r++) {
+for (let c = 0; c < this.activeTetromino[r].length; c++) {
+// Gambar hanya jika blok terisi (nilai 1)
+if (this.activeTetromino[r][c]) {
+// Cek jika y masih di atas layar (untuk smooth spawn)
+if (this.y + r >= 0) {
+drawSquare(this.x + c, this.y + r, color);
+}
+}
+}
+}
+}
+
+draw() {
+this.fill(this.color);
+}
+
+unDraw() {
+// Hapus jejak lama sebelum pindah
+// Sebenarnya kita redraw seluruh board setiap frame di loop,
+// tapi fungsi ini berguna untuk logika movement instan
+}
+
+moveDown() {
+if (!this.collision(0, 1, this.activeTetromino)) {
+this.y++;
+} else {
+// Kunci piece
+this.lock();
+if (!gameOver) {
+p = randomPiece();
+}
+}
+}
+
+moveRight() {
+if (!this.collision(1, 0, this.activeTetromino)) {
+this.x++;
+}
+}
+
+moveLeft() {
+if (!this.collision(-1, 0, this.activeTetromino)) {
+this.x--;
+}
+}
+
+rotate() {
+let nextPattern = this.tetromino[(this.tetrominoN + 1) % this.tetromino.length];
+let kick = 0;
+
+// Cek tabrakan rotasi dasar
+if (this.collision(0, 0, nextPattern)) {
+// Coba wall kick sederhana (geser kiri/kanan jika mentok tembok)
+if (this.x > COL / 2) { // Jika di kanan, geser kiri
+if (!this.collision(-1, 0, nextPattern)) {
+this.x -= 1;
+} else { return; }
+} else { // Jika di kiri, geser kanan
+if (!this.collision(1, 0, nextPattern)) {
+this.x += 1;
+} else { return; }
+}
+}
+
+this.tetrominoN = (this.tetrominoN + 1) % this.tetromino.length;
+this.activeTetromino = this.tetromino[this.tetrominoN];
+}
+
+lock() {
+for (let r = 0; r < this.activeTetromino.length; r++) {
+for (let c = 0; c < this.activeTetromino[r].length; c++) {
+if (!this.activeTetromino[r][c]) {
+continue;
+}
+// Game Over jika terkunci di atas layar
+if (this.y + r < 0) {
+gameOver = true;
+showGameOver();
+return;
+}
+// Simpan ke array board
+board[this.y + r][this.x + c] = this.color;
+}
+}
+// Hapus baris penuh
+removeFullRows();
+}
+
+collision(x, y, piece) {
+for (let r = 0; r < piece.length; r++) {
+for (let c = 0; c < piece[r].length; c++) {
+if (!piece[r][c]) {
+continue;
+}
+let newX = this.x + c + x;
+let newY = this.y + r + y;
+
+// Batas dinding kiri, kanan, bawah
+if (newX < 0 || newX >= COL || newY >= ROW) {
+return true;
+}
+// Tabrakan dengan piece lain yang sudah terkunci (abaikan jika y < 0)
+if (newY >= 0 && board[newY][newX] !== VACANT) {
+return true;
+}
+}
+}
+return false;
+}
+}
+
+// Generator Piece Acak
+function randomPiece() {
+// Mapping nama variabel ke array pola
+const piecesData = [
+[Z_Tetro, "#ff0055"], // Merah Neon
+[S_Tetro, "#00ff41"], // Hijau Neon
+[T_Tetro, "#bf00ff"], // Ungu Neon
+[O_Tetro, "#ffe600"], // Kuning Neon
+[L_Tetro, "#ff8c00"], // Oranye
+[I_Tetro, "#00f3ff"], // Cyan
+[J_Tetro, "#0051ff"] // Biru
+];
+
+let r = Math.floor(Math.random() * piecesData.length);
+return new Piece(piecesData[r][0], piecesData[r][1]);
+}
+
+// Menghapus Baris Penuh
+function removeFullRows() {
+let fullRows = 0;
+for (let r = 0; r < ROW; r++) {
+let isFull = true;
+for (let c = 0; c < COL; c++) {
+if (board[r][c] === VACANT) {
+isFull = false;
+break;
+}
+}
+
+if (isFull) {
+// Efek visual sederhana (flash) bisa ditambahkan di sini
+
+// Pindahkan semua baris di atasnya ke bawah
+for (let y = r; y > 0; y--) {
+for (let c = 0; c < COL; c++) {
+board[y][c] = board[y - 1][c];
+}
+}
+// Baris paling atas jadi kosong
+for (let c = 0; c < COL; c++) {
+board[0][c] = VACANT;
+}
+fullRows++;
+}
+}
+
+if (fullRows > 0) {
+updateScore(fullRows);
+}
+}
+
+// Sistem Skor dan Level
+function updateScore(rowsCleared) {
+lines += rowsCleared;
+// Sistem skor klasik Nintendo
+// 1 baris: 40, 2: 100, 3: 300, 4: 1200
+const lineScores = [0, 40, 100, 300, 1200];
+score += lineScores[rowsCleared] * level;
+
+// Naik level setiap 10 baris
+level = Math.floor(lines / 10) + 1;
+
+// Percepat game
+// Maksimal kecepatan di 100ms
+let speed = 1000 - (level - 1) * 100;
+dropInterval = speed > 100 ? speed : 100;
+
+scoreElement.innerText = score;
+levelElement.innerText = level;
+linesElement.innerText = lines;
+}
+
+// Loop Utama Game
+function update() {
+if (gameOver) return;
+
+// Render ulang
+// 1. Bersihkan canvas
+ctx.clearRect(0, 0, canvas.width, canvas.height);
+// 2. Gambar board statis
+drawBoard();
+// 3. Gambar piece aktif
+p.draw();
+
+// Logika Jatuh Otomatis
+let now = Date.now();
+let delta = now - dropStart;
+if (delta > dropInterval) {
+p.moveDown();
+dropStart = Date.now();
+}
+
+animationId = requestAnimationFrame(update);
+}
+
+// Kontrol Keyboard
+document.addEventListener("keydown", (event) => {
+if (gameOver) return;
+
+if (event.keyCode == 37) { // Kiri
+p.moveLeft();
+dropStart = Date.now(); // Reset timer agar tidak langsung jatuh saat geser
+} else if (event.keyCode == 38) { // Atas (Rotate)
+p.rotate();
+dropStart = Date.now();
+} else if (event.keyCode == 39) { // Kanan
+p.moveRight();
+dropStart = Date.now();
+} else if (event.keyCode == 40) { // Bawah
+p.moveDown();
+}
+});
+
+// Kontrol Tombol UI
+function startGame() {
+resetGameLogic();
+overlay.classList.add("hidden");
+btnReset.style.display = "block";
+update();
+}
+
+function resetGame() {
+cancelAnimationFrame(animationId);
+gameOver = false;
+resetGameLogic();
+update();
+}
+
+function resetGameLogic() {
+createBoard();
+p = randomPiece();
+score = 0;
+level = 1;
+lines = 0;
+dropInterval = 1000;
+scoreElement.innerText = 0;
+levelElement.innerText = 1;
+linesElement.innerText = 0;
+dropStart = Date.now();
+}
+
+function showGameOver() {
+cancelAnimationFrame(animationId);
+overlay.classList.remove("hidden");
+overlay.innerHTML = `
+<h1>GAME OVER</h1>
+<p class="subtitle">Skor Akhir: ${score}</p>
+<button onclick="startGame()">Main Lagi</button>
+`;
+btnReset.style.display = "none";
+}
+
+// Inisialisasi awal (hanya board kosong)
+createBoard();
+drawBoard();
+
+</script>
+</body>
+</html>
